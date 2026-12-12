@@ -13,6 +13,8 @@ namespace Soenneker.Docusign.HttpClients;
 
 public sealed class DocusignOpenApiHttpClient : IDocusignOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(DocusignOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -26,7 +28,7 @@ public sealed class DocusignOpenApiHttpClient : IDocusignOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(DocusignOpenApiHttpClient), (config: _config, baseUrl: _config["Docusign:ClientBaseUrl"] ?? _defaultBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Docusign:ClientBaseUrl"] ?? _defaultBaseUrl), static state =>
         {
             if (!Uri.TryCreate(state.baseUrl, UriKind.Absolute, out Uri? baseAddress) ||
                 baseAddress.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(baseAddress.UserInfo) ||
@@ -44,12 +46,12 @@ public sealed class DocusignOpenApiHttpClient : IDocusignOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(DocusignOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(DocusignOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
 
