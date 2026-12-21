@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Soenneker.Dtos.HttpClientOptions;
-using Soenneker.Extensions.Configuration;
 using Soenneker.Docusign.HttpClients.Abstract;
 using Soenneker.Utils.HttpClientCache.Abstract;
 
@@ -28,17 +27,20 @@ public sealed class DocusignOpenApiHttpClient : IDocusignOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Docusign:ClientBaseUrl"] ?? _defaultBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            if (!Uri.TryCreate(state.baseUrl, UriKind.Absolute, out Uri? baseAddress) ||
+            string baseUrl = config["Docusign:ClientBaseUrl"] ?? _defaultBaseUrl;
+            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? baseAddress) ||
                 baseAddress.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(baseAddress.UserInfo) ||
                 !string.IsNullOrEmpty(baseAddress.Query) || !string.IsNullOrEmpty(baseAddress.Fragment) ||
-                !baseAddress.AbsolutePath.TrimEnd('/').Equals("/restapi", StringComparison.OrdinalIgnoreCase))
+                !baseAddress.AbsolutePath.AsSpan().TrimEnd('/').Equals("/restapi", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Docusign:ClientBaseUrl must be an HTTPS account base URI ending in /restapi.");
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"),
+                BaseAddress = baseAddress.AbsoluteUri.EndsWith('/') && !baseAddress.AbsoluteUri.EndsWith("//", StringComparison.Ordinal)
+                    ? baseAddress
+                    : new Uri(string.Concat(baseAddress.AbsoluteUri.AsSpan().TrimEnd('/'), "/")),
                 DefaultRequestHeaders = new Dictionary<string, string> { ["Accept"] = "application/json" }
             };
         }, cancellationToken);
